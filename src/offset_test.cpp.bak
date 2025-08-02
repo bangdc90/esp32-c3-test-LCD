@@ -1,0 +1,127 @@
+#include <Arduino.h>
+#include <LovyanGFX.hpp>
+
+class LGFX : public lgfx::LGFX_Device
+{
+  lgfx::Panel_ST7735 _panel_instance;
+  lgfx::Bus_SPI _bus_instance;
+
+public:
+  LGFX(void)
+  {
+    {
+      auto cfg = _bus_instance.config();
+      cfg.spi_host = SPI2_HOST;
+      cfg.spi_mode = 0;
+      cfg.freq_write = 27000000;
+      cfg.freq_read  = 16000000;
+      cfg.spi_3wire  = true;
+      cfg.use_lock   = true;
+      cfg.dma_channel = SPI_DMA_CH_AUTO;
+      cfg.pin_sclk = 4;
+      cfg.pin_mosi = 6;
+      cfg.pin_miso = -1;
+      cfg.pin_dc   = 10;
+      _bus_instance.config(cfg);
+      _panel_instance.setBus(&_bus_instance);
+    }
+
+    {
+      auto cfg = _panel_instance.config();
+      cfg.pin_cs           = 7;
+      cfg.pin_rst          = 8;
+      cfg.pin_busy         = -1;
+      cfg.panel_width      = 160;
+      cfg.panel_height     = 80;
+      cfg.offset_x         = 0;    // Thử các offset khác nhau
+      cfg.offset_y         = 24;   // offset_y = 24 cho ST7735 GREEN TAB
+      cfg.offset_rotation  = 0;
+      cfg.dummy_read_pixel = 8;
+      cfg.dummy_read_bits  = 1;
+      cfg.readable         = false;
+      cfg.invert           = false;  // Thử invert = false
+      cfg.rgb_order        = false; // BGR
+      cfg.dlen_16bit       = false;
+      cfg.bus_shared       = true;
+
+      _panel_instance.config(cfg);
+    }
+
+    setPanel(&_panel_instance);
+  }
+};
+
+static LGFX lcd;
+
+void testAllOffsets() {
+  // Test các offset khác nhau
+  struct OffsetTest {
+    int offset_x;
+    int offset_y;
+    const char* name;
+  };
+  
+  OffsetTest offsets[] = {
+    {0, 0, "No offset"},
+    {0, 24, "Y=24 (Green tab)"},
+    {1, 26, "X=1, Y=26"},
+    {2, 1, "X=2, Y=1 (Black tab)"},
+    {0, 32, "Y=32"},
+    {26, 1, "X=26, Y=1 (Rotate)"}
+  };
+  
+  for (int i = 0; i < 6; i++) {
+    Serial.printf("Testing offset X=%d, Y=%d (%s)\n", 
+                  offsets[i].offset_x, offsets[i].offset_y, offsets[i].name);
+    
+    // Reconfigure with new offset
+    auto cfg = lcd.getPanel()->config();
+    cfg.offset_x = offsets[i].offset_x;
+    cfg.offset_y = offsets[i].offset_y;
+    lcd.getPanel()->config(cfg);
+    
+    // Test with different rotations
+    for (int rot = 0; rot < 4; rot++) {
+      lcd.setRotation(rot);
+      lcd.fillScreen(TFT_BLACK);
+      
+      // Draw test pattern
+      lcd.fillRect(0, 0, lcd.width()/2, lcd.height(), TFT_RED);
+      lcd.fillRect(lcd.width()/2, 0, lcd.width()/2, lcd.height(), TFT_BLUE);
+      
+      lcd.setTextColor(TFT_WHITE);
+      lcd.setTextSize(1);
+      lcd.setCursor(5, 5);
+      lcd.printf("R%d %dx%d", rot, lcd.width(), lcd.height());
+      
+      delay(1500);
+    }
+    delay(1000);
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(2000);
+  Serial.println("ST7735 160x80 Offset Test");
+  
+  lcd.init();
+  Serial.println("Display initialized");
+  
+  testAllOffsets();
+  
+  Serial.println("Test completed - check which configuration works best");
+}
+
+void loop() {
+  // Simple animation to show it's working
+  static int counter = 0;
+  counter++;
+  
+  lcd.fillRect(0, 70, 160, 10, TFT_BLACK);
+  lcd.setCursor(5, 70);
+  lcd.setTextColor(TFT_CYAN);
+  lcd.printf("Working: %d", counter);
+  
+  delay(1000);
+}
